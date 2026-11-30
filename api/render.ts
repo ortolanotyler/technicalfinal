@@ -136,7 +136,24 @@ function isRemote(job: JobDoc): boolean {
   );
 }
 
-function parseSalary(salary = ''): Record<string, unknown> | null {
+const US_STATES = new Set([
+  'alabama','alaska','arizona','arkansas','california','colorado','connecticut','delaware','florida','georgia',
+  'hawaii','idaho','illinois','indiana','iowa','kansas','kentucky','louisiana','maine','maryland',
+  'massachusetts','michigan','minnesota','mississippi','missouri','montana','nebraska','nevada','new hampshire',
+  'new jersey','new mexico','new york','north carolina','north dakota','ohio','oklahoma','oregon','pennsylvania',
+  'rhode island','south carolina','south dakota','tennessee','texas','utah','vermont','virginia','washington',
+  'west virginia','wisconsin','wyoming','district of columbia',
+]);
+
+// 'US' for US jobs ("Dallas, Texas", "Remote (United States)"), else 'CA'.
+function jobCountry(job: JobDoc): 'US' | 'CA' {
+  const loc = (job.location || '').toLowerCase();
+  if (/united states|\busa?\b/.test(loc)) return 'US';
+  const region = loc.split(',').pop()?.trim() || '';
+  return US_STATES.has(region) ? 'US' : 'CA';
+}
+
+function parseSalary(salary = '', currency = 'CAD'): Record<string, unknown> | null {
   const unit = /hour|\/hr|hourly/i.test(salary)
     ? 'HOUR'
     : /week/i.test(salary)
@@ -156,7 +173,7 @@ function parseSalary(salary = ''): Record<string, unknown> | null {
   } else {
     value.value = nums[0];
   }
-  return { '@type': 'MonetaryAmount', currency: 'CAD', value };
+  return { '@type': 'MonetaryAmount', currency, value };
 }
 
 function descriptionHtml(job: JobDoc): string {
@@ -234,11 +251,12 @@ function jobPostingJsonLd(job: JobDoc): Record<string, unknown> {
     },
   };
   if (job.ref) schema.identifier = { '@type': 'PropertyValue', name: ORG_NAME, value: job.ref };
-  const salary = parseSalary(job.salary);
+  const country = jobCountry(job);
+  const salary = parseSalary(job.salary, /usd/i.test(job.salary || '') || country === 'US' ? 'USD' : 'CAD');
   if (salary) schema.baseSalary = salary;
   if (isRemote(job)) {
     schema.jobLocationType = 'TELECOMMUTE';
-    schema.applicantLocationRequirements = { '@type': 'Country', name: 'Canada' };
+    schema.applicantLocationRequirements = { '@type': 'Country', name: country === 'US' ? 'USA' : 'Canada' };
   } else {
     const [locality, region] = (job.location || '').split(',').map((s) => s.trim());
     schema.jobLocation = {
@@ -246,8 +264,8 @@ function jobPostingJsonLd(job: JobDoc): Record<string, unknown> {
       address: {
         '@type': 'PostalAddress',
         addressLocality: locality || job.location || 'Canada',
-        addressRegion: region || 'ON',
-        addressCountry: 'CA',
+        addressRegion: region || (country === 'US' ? undefined : 'ON'),
+        addressCountry: country,
       },
     };
   }
