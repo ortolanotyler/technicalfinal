@@ -495,6 +495,14 @@ function homeBodyHtml(): string {
     `<h1>Technical and skilled trades search</h1>` +
     `<p>Certus Technical Search is part of The Certus Group of Companies Inc. Founded in 2008, The Certus Group has been operating in the technical space for over 15 years. Our Technical division specializes in connecting licensed and certified professionals with leading employers across material handling, manufacturing, transportation, heavy equipment, and industrial services. We understand the urgency, compliance requirements, and operational demands of technical hiring, and we deliver talent that keeps projects moving and businesses running.</p>` +
     `<p><a href="/jobs">View open positions</a> &middot; <a href="/employers">Hire technical talent</a> &middot; <a href="/insights">Insights</a></p>` +
+    // Every open job linked straight from the homepage, so Google reaches each
+    // job page from the site's strongest page, not only via /jobs and the
+    // sitemap (7 Dec: 67 of 87 job pages never crawled). Hidden for JS
+    // visitors like the rest of .ssr-fallback.
+    `<h2>Open positions</h2>` +
+    `<ul>${loadJobs()
+      .map((j) => `<li><a href="/jobs/${escapeHtml(jobSlug(j))}">${escapeHtml(j.title || 'Career opportunity')}${j.location ? ` &middot; ${escapeHtml(j.location)}` : ''}</a></li>`)
+      .join('')}</ul>` +
     `</main>`
   );
 }
@@ -735,6 +743,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
+  // One hour at the edge (was 5 min): Googlebot visits rarely, so with 300s it
+  // nearly always hit a cold function (one /jobs fetch took 10s on 7 Dec).
+  // Every deploy gets a fresh edge cache, so job edits still show at once.
+  res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
   return res.status(status).send(html);
 }
