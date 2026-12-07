@@ -258,7 +258,11 @@ function jobPostingJsonLd(job: JobDoc): Record<string, unknown> {
     schema.jobLocationType = 'TELECOMMUTE';
     schema.applicantLocationRequirements = { '@type': 'Country', name: country === 'US' ? 'USA' : 'Canada' };
   } else {
-    const [locality, region] = (job.location || '').split(',').map((s) => s.trim());
+    // First part is the city, LAST part is the province/state: "Concord,
+    // Newmarket, Richmond Hill, Ontario" gave region "Newmarket" (2026-12-07).
+    const parts = (job.location || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const locality = parts[0];
+    const region = parts.length > 1 ? parts[parts.length - 1] : undefined;
     schema.jobLocation = {
       '@type': 'Place',
       address: {
